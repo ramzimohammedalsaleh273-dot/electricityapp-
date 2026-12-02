@@ -9,10 +9,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Build Android debug APK
+    name: Build standalone Android release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -46,16 +49,23 @@ jobs:
       - name: Generate native Android project
         run: pnpm exec expo prebuild --platform android --no-install
 
-      - name: Build installable APK
+      # A debug APK expects Metro to serve the JavaScript bundle. A release APK
+      # embeds index.android.bundle and can launch independently on the phone.
+      - name: Build standalone release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          ./gradlew --no-daemon --stacktrace assembleRelease
 
-      - name: Upload APK
+      - name: Verify standalone APK exists
+        run: |
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          ls -lh android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: electricity-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: electricity-standalone-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
